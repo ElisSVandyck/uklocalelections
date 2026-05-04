@@ -2,6 +2,15 @@
 
 Ward-level seat projections for the May 2026 English local elections, covering 5,050 seats across ~135 councils.
 
+## Roadmap
+
+- [ ] Add latest by-election results and re-run pipeline
+- [ ] Refresh MRP data (MIC / Electoral Calculus / YouGov)
+- [ ] Compare projections against other forecasters; enrich with any council-level MRP polls
+- [ ] Build interactive webapp to explore per-council/ward results
+- [ ] Election-night live updater (May 7th)
+- [ ] Post-election: validate against actual results, tune parameters, write up methodology
+
 ## Projections
 
 All scenarios use delta=0.5 seat allocation across 5,050 seats.
