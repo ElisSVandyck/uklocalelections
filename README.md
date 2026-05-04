@@ -2,19 +2,17 @@
 
 Ward-level seat projections for the May 2026 English local elections, covering 5,050 seats across ~135 councils.
 
-## Headline projection
+## Projections
 
-| Party | Seats | % |
-|-------|------:|--:|
-| Reform | 1,470 | 29.1% |
-| Lib Dem | 956 | 18.9% |
-| Labour | 907 | 18.0% |
-| Green | 659 | 13.0% |
-| Conservative | 476 | 9.4% |
-| Other | 313 | 6.2% |
-| Independent | 269 | 5.3% |
+All scenarios use delta=0.5 seat allocation across 5,050 seats.
 
-Model: `mrp_national` -- LightGBM base predictions adjusted by MRP sub-national estimates (alpha_MRP=0.4) and a national polling swing bridge (alpha_bridge=0.666), with decay-based seat allocation (delta=0.5). Five reorg councils (East Surrey, West Surrey, Essex, Norfolk, Suffolk) use a council-level top-down overlay where ward boundaries are not yet published.
+| Scenario | Reform | Lib Dem | Labour | Green | Con | Other | Ind |
+|----------|-------:|--------:|-------:|------:|----:|------:|----:|
+| 2025 re-run (base) | 1,346 | 1,076 | 1,283 | 315 | 469 | 288 | 273 |
+| + by-election drift (updated) | 1,405 | 1,070 | 1,152 | 394 | 612 | 230 | 187 |
+| **+ MRP + polling bridge (headline)** | **1,470** | **956** | **907** | **659** | **476** | **313** | **269** |
+
+The headline uses `mrp_national`: LightGBM base predictions adjusted by MRP sub-national estimates (alpha_MRP=0.4) and a national polling swing bridge (alpha_bridge=0.666). Five reorg councils (East Surrey, West Surrey, Essex, Norfolk, Suffolk) use a council-level top-down overlay where ward boundaries are not yet published. Base and updated rows are ward-level only (no reorg overlay).
 
 ## Pipeline
 

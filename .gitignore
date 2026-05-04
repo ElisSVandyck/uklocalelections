@@ -6,6 +6,9 @@ national_poll_ests/
 election_results/
 lookup_files/
 
+# Large CSVs (duplicates of lookup_files/)
+scripts/*.csv
+
 # Python
 __pycache__/
 *.pyc
