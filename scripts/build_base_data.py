@@ -34,7 +34,7 @@ LOOKUP_DIR = Path("lookup_files")
 CACHE_DIR = Path("cache")
 CACHE_DIR.mkdir(exist_ok=True)
 
-MASTER_CSV = DATA_DIR / "dc-candidates-field_group_election-candidacy-results-person-2026-04-17T21-20-33.csv"
+MASTER_CSV = DATA_DIR / "dc-candidates-field_group_election-candidacy-results-person-2026-05-04T22-44-17.csv"
 
 # Blend parameter for party share (see compute_blended_share docstring).
 # 0.0 = pure sum-of-candidates (partial slates penalised); 1.0 = full-slate
