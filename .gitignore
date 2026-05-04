@@ -1,0 +1,16 @@
+# Intermediate / generated data
+cache/
+national_poll_ests/
+
+# Raw data (too large for git)
+election_results/
+lookup_files/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS
+Thumbs.db
+.DS_Store
