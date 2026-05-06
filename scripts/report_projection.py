@@ -550,7 +550,7 @@ other councils use the primary forecast's seat projections unchanged.
   of by-election electorates, and (c) aggregation noise. This is tunable.
 """
 
-    md_path = OUTPUT_DIR / "report_2026_projection.md"
+    md_path = OUTPUT_DIR / "README.md"
     md_path.write_text(md, encoding="utf-8")
     print(f"  {md_path}")
 
