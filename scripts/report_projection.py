@@ -176,7 +176,10 @@ def by_council_wide(reconciled: pd.DataFrame) -> pd.DataFrame:
     pivot["total_seats"] = pivot[PARTIES].sum(axis=1)
     # Winning party per council
     pivot["winner"] = pivot[PARTIES].idxmax(axis=1)
-    cols = ["council_slug", "method", "confidence", "total_seats", "winner"] + PARTIES
+    # Overall control: majority (>50% of seats) or NOC
+    max_seats = pivot[PARTIES].max(axis=1)
+    pivot["control"] = pivot["winner"].where(max_seats > pivot["total_seats"] / 2, "NOC")
+    cols = ["council_slug", "method", "confidence", "total_seats", "winner", "control"] + PARTIES
     return pivot[cols].sort_values("council_slug").reset_index(drop=True)
 
 
@@ -220,14 +223,16 @@ def render_national_table(nat: pd.DataFrame) -> str:
 
 def render_per_council_table(by_council: pd.DataFrame) -> str:
     """Council table — one row per council, columns per party."""
-    hdr = ["Council", "Total", "Winner"] + [PARTY_DISPLAY[p] for p in PARTIES] + ["Method", "Confidence"]
+    hdr = ["Council", "Total", "Winner", "Control"] + [PARTY_DISPLAY[p] for p in PARTIES] + ["Method", "Confidence"]
     sep = ["---"] * len(hdr)
     lines = ["| " + " | ".join(hdr) + " |", "| " + " | ".join(sep) + " |"]
     for _, row in by_council.iterrows():
+        control = PARTY_DISPLAY.get(row["control"], row["control"]) if row["control"] != "NOC" else "NOC"
         cells = [
             row["council_slug"],
             f"{int(row['total_seats']):,}",
             PARTY_DISPLAY.get(row["winner"], row["winner"]),
+            control,
         ]
         for p in PARTIES:
             cells.append(f"{int(row[p]):,}")
