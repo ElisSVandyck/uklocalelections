@@ -1,0 +1,20 @@
+{
+  "bridge_alpha": 0.4,
+  "full_multipliers": {
+    "CON": 0.9285225718194255,
+    "LAB": 0.9628200631357419,
+    "LIB": 1.0297766749379653,
+    "Green": 1.1649484536082475,
+    "Reform": 0.9418690213392199,
+    "Other": 1.1543478260869564
+  },
+  "dampened_multipliers": {
+    "CON": 0.9714090287277702,
+    "LAB": 0.9851280252542968,
+    "LIB": 1.011910669975186,
+    "Green": 1.065979381443299,
+    "Reform": 0.976747608535688,
+    "Other": 1.0617391304347825
+  },
+  "rationale": "Labour 2018\u21922022 local shift was 3.5pp vs national polling shift of 8pp \u2192 implied \u03b1 \u2248 0.44. Rounded to 0.4 for parsimony and alignment with MRP \u03b1/\u03b4 choices."
+}

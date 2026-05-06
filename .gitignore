@@ -1,10 +1,8 @@
 # Intermediate / generated data
 cache/
-national_poll_ests/
 
 # Raw data (too large for git)
 election_results/
-lookup_files/
 
 # Large CSVs (duplicates of lookup_files/)
 scripts/*.csv
@@ -17,3 +15,6 @@ __pycache__/
 # OS
 Thumbs.db
 .DS_Store
+
+# Claude Code
+.claude/

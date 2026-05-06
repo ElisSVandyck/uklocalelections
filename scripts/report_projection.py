@@ -15,9 +15,10 @@ Outputs:
   cache/report_2026_by_council_<model>_<delta>.parquet
     per-council party seat counts, with method + confidence flag per row
 
-  report_2026_projection.md
-    Human-readable markdown summary with headline, per-council breakdown,
-    confidence tier summary, sensitivity analysis, methodology notes.
+  README.md
+    Human-readable markdown summary (also serves as repo README) with headline,
+    per-council breakdown, confidence tier summary, sensitivity analysis,
+    methodology notes.
 
 Configuration at top: HEADLINE_MODEL, HEADLINE_DELTA, SCENARIOS.
 New model versions (e.g., MRP-adjusted) can be added as scenarios without
@@ -37,13 +38,14 @@ OUTPUT_DIR = ROOT
 # Config
 # ---------------------------------------------------------------------------
 # Headline scenario — the "main answer"
-HEADLINE_MODEL = "updated"   # base | updated | enriched | (future: mrp_adjusted)
-HEADLINE_DELTA = 0.333       # decay strength — 0.333 = modest decay, splits close races
+HEADLINE_MODEL = "mrp_national"  # base | updated | mrp | mrp_national
+HEADLINE_DELTA = 0.5             # decay strength — 0.5 backtest-flat across 0-0.8
 
 # Scenarios for sensitivity section: (label, model, delta)
 SCENARIOS = [
-    ("2025 re-run (base)", "base", 0.333),
-    ("2025 + by-election drift (updated)", "updated", 0.333),
+    ("2025 re-run (base)", "base", 0.5),
+    ("2025 + by-election drift (updated)", "updated", 0.5),
+    ("MRP + by-election + national bridge (mrp_national)", "mrp_national", 0.5),
 ]
 
 # Parties in canonical output order
@@ -427,7 +429,7 @@ projections should be revisited.
   of by-election electorates, and (c) aggregation noise. This is tunable.
 """
 
-    md_path = OUTPUT_DIR / "report_2026_projection.md"
+    md_path = OUTPUT_DIR / "README.md"
     md_path.write_text(md, encoding="utf-8")
     print(f"  {md_path}")
 

@@ -1,0 +1,13 @@
+{
+  "multipliers": {
+    "CON": 0.9285225718194255,
+    "LAB": 0.9628200631357419,
+    "LIB": 1.0297766749379653,
+    "Green": 1.1649484536082475,
+    "Reform": 0.9418690213392199,
+    "Other": 1.1543478260869564
+  },
+  "description": "Per-party multiplicative factor to apply to MRP ward predictions",
+  "baseline_source": "national_poll_ests/baseline_national.json",
+  "current_source": "national_poll_ests/current_national.json"
+}
