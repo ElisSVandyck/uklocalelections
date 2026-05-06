@@ -1,11 +1,30 @@
 # UK 2026 Local Elections — Seat Projection
 
-_Generated: 2026-05-06 22:22_
-_Headline scenario: **mrp_national** model (δ=0.5)_
+_Generated: 2026-05-06 22:50_
 
-## Headline
+## Scenario comparison
 
-**Total seats projected: 5,180** across 137 councils.
+**5,180 seats** projected across 137 councils. Primary forecast in **bold**.
+
+| Scenario | Labour | Conservative | Lib Dem | Green | Reform | Independent | Other | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2025 re-run (base) | 1,238 | 569 | 968 | 379 | 1,487 | 261 | 278 | 5,180 |
+| 2025 + by-election drift (updated) | 1,117 | 688 | 937 | 471 | 1,589 | 185 | 193 | 5,180 |
+| **MRP + by-election + national bridge (mrp_national)** | **896** | **551** | **875** | **667** | **1,595** | **263** | **333** | **5,180** |
+| MRP poll overlay (45 councils from YouGov MRP) | 787 | 637 | 952 | 747 | 1,641 | 214 | 202 | 5,180 |
+
+The primary forecast (**mrp_national**, δ=0.5) uses:
+- Ward-level LightGBM vote-share model trained on 2021–2025 scheduled locals
+- By-election residual drift signal (α=0.5)
+- Constituency-level MRP adjustment (α=0.4)
+- National polling bridge (α=0.666)
+- Council-down overlay for 5 reorg councils (East Surrey, West Surrey, Essex, Norfolk, Suffolk)
+
+The "MRP poll overlay" scenario swaps in proportional seat allocation from
+YouGov council-level MRP polls (London + West Midlands) where available,
+keeping our model for the remaining councils.
+
+## Headline detail
 
 | Party | Seats | % of seats |
 | --- | ---: | ---: |
@@ -17,33 +36,8 @@ _Headline scenario: **mrp_national** model (δ=0.5)_
 | Other | 333 | 6.4% |
 | Independent | 263 | 5.1% |
 
-The headline uses a hybrid approach:
 - **4,787 seats** from ward-level bottom-up projection
-- **393 seats** from council-level top-down projection for 5 reorg councils (East Surrey, West Surrey, Essex, Norfolk, Suffolk) where ward boundaries for 2026 are not yet published
-
-## Methodology
-
-The pipeline combines two projection methods:
-
-**Bottom-up ward-level projection (`mrp_national` model)**:
-A LightGBM vote-share model is fit per party on historical scheduled local
-elections (2021-2025 cycle). Features include 2022-era priors, demographic
-aggregates from 2021 census, geographic categoricals, and area type.
-Monotonic constraints ensure predictions respect own-party prior levels.
-Predictions for 2026 are produced per (ward, party), then adjusted using
-a by-election residual signal (national + regional drift since May 2025,
-with α=0.5). Candidates are ranked with an empirical decay factor derived
-from historical multi-seat contests (δ=0.5, modest decay
-allows split results in close races), and top N candidates win.
-
-**Council-down projection (reorg councils)**:
-For 5 councils undergoing 2026 local government reorganisation where ward
-boundaries don't yet exist in ONS lookups, we aggregate at the council
-level. We start with the source county's 2021 vote share (Surrey, Essex,
-Norfolk, Suffolk), apply a 2021→2025 drift calibrated from counties that
-had elections in both years, apply by-election drift since May 2025, and
-convert to seat counts using an empirical vote-to-seat curve fit from
-2025 county council results.
+- **393 seats** from council-level top-down projection for reorg councils
 
 ## Results by confidence tier
 
@@ -210,9 +204,7 @@ Confidence tiers:
 
 These councils use the council-down method. Results should be treated as
 approximate; they depend on the 2021 source vote share + estimated drift
-+ empirical seat-share conversion rather than ward-level modelling. When
-MRP data or provisional LSOA→2026 ward mappings become available, these
-projections should be revisited.
++ empirical seat-share conversion rather than ward-level modelling.
 
 | Council | Source county | Party | Vote share (est.) | Seat share (est.) | Seats |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -252,20 +244,37 @@ projections should be revisited.
 | west-surrey | Surrey | Independent | 0.0% | 1.2% | 1 |
 | west-surrey | Surrey | Labour | 0.0% | 0.0% | 0 |
 
-## Sensitivity
+## Methodology
 
-| Scenario | Labour | Conservative | Lib Dem | Green | Reform | Independent | Other | Total |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2025 re-run (base) | 1,238 | 569 | 968 | 379 | 1,487 | 261 | 278 | 5,180 |
-| 2025 + by-election drift (updated) | 1,117 | 688 | 937 | 471 | 1,589 | 185 | 193 | 5,180 |
-| MRP + by-election + national bridge (mrp_national) | 896 | 551 | 875 | 667 | 1,595 | 263 | 333 | 5,180 |
+**Bottom-up ward-level projection (`mrp_national` model)**:
+A LightGBM vote-share model is fit per party on historical scheduled local
+elections (2021-2025 cycle). Features include 2022-era priors, demographic
+aggregates from 2021 census, geographic categoricals, and area type.
+Monotonic constraints ensure predictions respect own-party prior levels.
+Predictions for 2026 are produced per (ward, party), then adjusted using
+a by-election residual signal (national + regional drift since May 2025,
+with α=0.5). Candidates are ranked with an empirical decay factor derived
+from historical multi-seat contests (δ=0.5, modest decay
+allows split results in close races), and top N candidates win.
+
+**Council-down projection (reorg councils)**:
+For 5 councils undergoing 2026 local government reorganisation where ward
+boundaries don't yet exist in ONS lookups, we aggregate at the council
+level. We start with the source county's 2021 vote share (Surrey, Essex,
+Norfolk, Suffolk), apply a 2021→2025 drift calibrated from counties that
+had elections in both years, apply by-election drift since May 2025, and
+convert to seat counts using an empirical vote-to-seat curve fit from
+2025 county council results.
+
+**MRP poll overlay scenario**:
+For the 45 councils covered by YouGov council-level MRP polls (London +
+West Midlands), vote shares are converted to seats via largest-remainder
+proportional allocation using each council's total seat count. Independent
+and Other shares are split evenly from the combined MRP category. All
+other councils use the primary forecast's seat projections unchanged.
 
 ## Notes and limitations
 
-- **MRP enrichment pending**: The base and updated models rely on historical
-  local election patterns and by-election drift. Adding constituency-level
-  MRP polling data would allow calibration toward polling-grounded regional
-  targets, especially valuable for reorg councils (low confidence).
 - **Boundary review impact**: 131 wards (~2,500 seats) sit in councils that
   had boundary reviews for 2026. Where possible, 2022 priors were inherited
   from predecessor wards via name matching (boundary_substring tier). Where

@@ -29,9 +29,11 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 from datetime import datetime
+import math
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "cache"
+LOOKUP_DIR = ROOT / "lookup_files"
 OUTPUT_DIR = ROOT
 
 # ---------------------------------------------------------------------------
@@ -148,6 +150,90 @@ def reconcile(bottom_up: pd.DataFrame, council_down: pd.DataFrame) -> pd.DataFra
 
 
 # ---------------------------------------------------------------------------
+# MRP poll overlay — swap in proportional seat allocation where polls exist
+# ---------------------------------------------------------------------------
+MRP_SHARE_MAP = {
+    "ConShare": "Conservative", "LabShare": "Labour", "LDemShare": "Liberal_Democrats",
+    "GreenShare": "Green", "ReformShare": "Reform_UK",
+}
+
+def load_mrp_polls() -> pd.DataFrame:
+    """Load London + West Mids MRP polls, return tidy (council_slug, party, share)."""
+    rows = []
+    for fname, other_col in [
+        ("london-mrp-publication.csv", "IndyOtherShare"),
+        ("WestMids-mrp-publication.csv", "OtherIndyShare"),
+    ]:
+        path = LOOKUP_DIR / fname
+        if not path.exists():
+            continue
+        df = pd.read_csv(path)
+        df["council_slug"] = df["LA"].str.lower().str.replace(" ", "-").str.replace("'", "")
+        for csv_col, party in MRP_SHARE_MAP.items():
+            for _, row in df.iterrows():
+                rows.append({"council_slug": row["council_slug"], "party": party, "share": row[csv_col]})
+        # Ind+Other: split evenly between Independent and Other
+        if other_col in df.columns:
+            for _, row in df.iterrows():
+                half = row[other_col] / 2.0
+                rows.append({"council_slug": row["council_slug"], "party": "Independent", "share": half})
+                rows.append({"council_slug": row["council_slug"], "party": "Other", "share": half})
+    return pd.DataFrame(rows)
+
+
+def build_mrp_overlay(reconciled: pd.DataFrame) -> pd.DataFrame:
+    """
+    Take a reconciled seat projection, swap in proportional seat allocation
+    from MRP polls for the 45 councils where we have poll data.
+    """
+    mrp = load_mrp_polls()
+    if mrp.empty:
+        return reconciled
+
+    mrp_councils = set(mrp["council_slug"].unique())
+
+    # Get total seats per council from reconciled data
+    council_totals = reconciled.groupby("council_slug")["seats"].sum().to_dict()
+
+    # Non-MRP councils: keep as-is
+    keep = reconciled[~reconciled["council_slug"].isin(mrp_councils)].copy()
+
+    # MRP councils: proportional allocation
+    overlay_rows = []
+    for slug in mrp_councils:
+        if slug not in council_totals:
+            continue
+        total_seats = council_totals[slug]
+        council_mrp = mrp[mrp["council_slug"] == slug].copy()
+        total_share = council_mrp["share"].sum()
+        if total_share == 0:
+            continue
+
+        # Proportional: seats = round(share / total_share * total_seats)
+        council_mrp["raw_seats"] = council_mrp["share"] / total_share * total_seats
+        council_mrp["seats"] = council_mrp["raw_seats"].apply(math.floor)
+        # Distribute remainders by largest fractional part
+        remainder = int(total_seats - council_mrp["seats"].sum())
+        if remainder > 0:
+            fracs = (council_mrp["raw_seats"] - council_mrp["seats"]).sort_values(ascending=False)
+            for idx in fracs.head(remainder).index:
+                council_mrp.loc[idx, "seats"] = council_mrp.loc[idx, "seats"] + 1
+
+        for _, row in council_mrp.iterrows():
+            if row["seats"] > 0:
+                overlay_rows.append({
+                    "council_slug": slug,
+                    "party": row["party"],
+                    "seats": int(row["seats"]),
+                    "method": "mrp_poll_proportional",
+                    "confidence": "poll",
+                })
+
+    overlay = pd.DataFrame(overlay_rows)
+    return pd.concat([keep, overlay], ignore_index=True)
+
+
+# ---------------------------------------------------------------------------
 # Summary builders
 # ---------------------------------------------------------------------------
 def national_totals(reconciled: pd.DataFrame) -> pd.DataFrame:
@@ -257,20 +343,27 @@ def render_confidence_table(conf: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
-def render_sensitivity(scenarios_results: list[tuple[str, pd.DataFrame]]) -> str:
-    """Table showing national totals across scenarios."""
+def render_sensitivity(scenarios_results: list[tuple[str, pd.DataFrame, bool]]) -> str:
+    """Table showing national totals across scenarios. Bold rows where bold=True."""
     lines = [
         "| Scenario | " + " | ".join(PARTY_DISPLAY[p] for p in PARTIES) + " | Total |",
         "| --- " + "| ---: " * (len(PARTIES) + 1) + "|",
     ]
-    for label, nat in scenarios_results:
+    for label, nat, bold in scenarios_results:
         seats = dict(zip(nat["party"], nat["seats"]))
         total = sum(seats.get(p, 0) for p in PARTIES)
-        lines.append(
-            f"| {label} | "
-            + " | ".join(f"{int(seats.get(p, 0)):,}" for p in PARTIES)
-            + f" | {int(total):,} |"
-        )
+        if bold:
+            lines.append(
+                f"| **{label}** | "
+                + " | ".join(f"**{int(seats.get(p, 0)):,}**" for p in PARTIES)
+                + f" | **{int(total):,}** |"
+            )
+        else:
+            lines.append(
+                f"| {label} | "
+                + " | ".join(f"{int(seats.get(p, 0)):,}" for p in PARTIES)
+                + f" | {int(total):,} |"
+            )
     return "\n".join(lines)
 
 
@@ -317,16 +410,31 @@ def main():
 
     # Run alternative scenarios
     print("\nRunning sensitivity scenarios...")
-    scenarios_results = []
+    scenarios_results = []  # (label, nat_df, bold)
     for label, model, delta in SCENARIOS:
         try:
             s_bu = load_bottom_up(model, delta)
             s_reconciled = reconcile(s_bu, council_down)
             s_nat = national_totals(s_reconciled)
-            scenarios_results.append((label, s_nat))
-            print(f"  {label}: loaded OK")
+            is_headline = (model == HEADLINE_MODEL and delta == HEADLINE_DELTA)
+            scenarios_results.append((label, s_nat, is_headline))
+            print(f"  {label}: loaded OK" + (" ← PRIMARY" if is_headline else ""))
         except FileNotFoundError:
             print(f"  {label}: missing — skipped")
+
+    # MRP poll overlay scenario
+    print("\nBuilding MRP poll overlay scenario...")
+    try:
+        mrp_overlay_reconciled = build_mrp_overlay(reconciled)
+        mrp_overlay_nat = national_totals(mrp_overlay_reconciled)
+        mrp_councils = load_mrp_polls()["council_slug"].nunique()
+        scenarios_results.append((
+            f"MRP poll overlay ({mrp_councils} councils from YouGov MRP)",
+            mrp_overlay_nat, False
+        ))
+        print(f"  MRP poll overlay: {mrp_councils} councils swapped in")
+    except Exception as e:
+        print(f"  MRP poll overlay: failed — {e}")
 
     # -----------------------------------------------------------------
     # Save structured data
@@ -349,21 +457,55 @@ def main():
     md = f"""# UK 2026 Local Elections — Seat Projection
 
 _Generated: {timestamp}_
-_Headline scenario: **{HEADLINE_MODEL}** model (δ={HEADLINE_DELTA})_
 
-## Headline
+## Scenario comparison
 
-**Total seats projected: {total:,}** across {by_council['council_slug'].nunique():,} councils.
+**{total:,} seats** projected across {by_council['council_slug'].nunique():,} councils. Primary forecast in **bold**.
+
+{render_sensitivity(scenarios_results)}
+
+The primary forecast (**{HEADLINE_MODEL}**, δ={HEADLINE_DELTA}) uses:
+- Ward-level LightGBM vote-share model trained on 2021–2025 scheduled locals
+- By-election residual drift signal (α=0.5)
+- Constituency-level MRP adjustment (α=0.4)
+- National polling bridge (α=0.666)
+- Council-down overlay for 5 reorg councils (East Surrey, West Surrey, Essex, Norfolk, Suffolk)
+
+The "MRP poll overlay" scenario swaps in proportional seat allocation from
+YouGov council-level MRP polls (London + West Midlands) where available,
+keeping our model for the remaining councils.
+
+## Headline detail
 
 {render_national_table(nat)}
 
-The headline uses a hybrid approach:
 - **{(reconciled[reconciled['method'] == 'bottom_up_ward']['seats'].sum()):,} seats** from ward-level bottom-up projection
-- **{(reconciled[reconciled['method'] == 'council_down_regional']['seats'].sum()):,} seats** from council-level top-down projection for 5 reorg councils (East Surrey, West Surrey, Essex, Norfolk, Suffolk) where ward boundaries for 2026 are not yet published
+- **{(reconciled[reconciled['method'] == 'council_down_regional']['seats'].sum()):,} seats** from council-level top-down projection for reorg councils
+
+## Results by confidence tier
+
+{render_confidence_table(conf)}
+
+Confidence tiers:
+- **high**: ward-level projection using scheduled priors and current boundaries
+- **medium**: ward-level with some wards using boundary-substring fallback
+  (2026 ward inheriting 2022 priors from predecessor ward via name match)
+- **medium-low**: ward-level with some wards using LAD-average fallback
+- **low**: council-down regional projection (reorg councils only)
+
+## Per-council projections
+
+{render_per_council_table(by_council)}
+
+## Reorg councils — detail
+
+These councils use the council-down method. Results should be treated as
+approximate; they depend on the 2021 source vote share + estimated drift
++ empirical seat-share conversion rather than ward-level modelling.
+
+{render_reorg_detail(council_down)}
 
 ## Methodology
-
-The pipeline combines two projection methods:
 
 **Bottom-up ward-level projection (`{HEADLINE_MODEL}` model)**:
 A LightGBM vote-share model is fit per party on historical scheduled local
@@ -385,41 +527,15 @@ had elections in both years, apply by-election drift since May 2025, and
 convert to seat counts using an empirical vote-to-seat curve fit from
 2025 county council results.
 
-## Results by confidence tier
-
-{render_confidence_table(conf)}
-
-Confidence tiers:
-- **high**: ward-level projection using scheduled priors and current boundaries
-- **medium**: ward-level with some wards using boundary-substring fallback
-  (2026 ward inheriting 2022 priors from predecessor ward via name match)
-- **medium-low**: ward-level with some wards using LAD-average fallback
-- **low**: council-down regional projection (reorg councils only)
-
-## Per-council projections
-
-{render_per_council_table(by_council)}
-
-## Reorg councils — detail
-
-These councils use the council-down method. Results should be treated as
-approximate; they depend on the 2021 source vote share + estimated drift
-+ empirical seat-share conversion rather than ward-level modelling. When
-MRP data or provisional LSOA→2026 ward mappings become available, these
-projections should be revisited.
-
-{render_reorg_detail(council_down)}
-
-## Sensitivity
-
-{render_sensitivity(scenarios_results)}
+**MRP poll overlay scenario**:
+For the 45 councils covered by YouGov council-level MRP polls (London +
+West Midlands), vote shares are converted to seats via largest-remainder
+proportional allocation using each council's total seat count. Independent
+and Other shares are split evenly from the combined MRP category. All
+other councils use the primary forecast's seat projections unchanged.
 
 ## Notes and limitations
 
-- **MRP enrichment pending**: The base and updated models rely on historical
-  local election patterns and by-election drift. Adding constituency-level
-  MRP polling data would allow calibration toward polling-grounded regional
-  targets, especially valuable for reorg councils (low confidence).
 - **Boundary review impact**: 131 wards (~2,500 seats) sit in councils that
   had boundary reviews for 2026. Where possible, 2022 priors were inherited
   from predecessor wards via name matching (boundary_substring tier). Where
